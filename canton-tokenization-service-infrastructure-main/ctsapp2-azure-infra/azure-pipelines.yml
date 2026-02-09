@@ -1,0 +1,180 @@
+name: ctsapp2-infra-provisions
+
+trigger:
+  batch: true
+  branches:
+    include:
+      - main
+  paths:
+    include:
+      - ctsapp2-azure-infra/**
+pr: none
+
+pool:
+  name: web3-platform-agent-pool-3
+
+variables: 
+  subscriptionId: $(SUBSCRIPTION_ID)
+  tfPlanFileName: "tfplan.out"
+  tfPlanArtifactName: "tfplan-artifact"
+  environmentName: "tf-apply-approval-env"
+  # Define the service connection name once for reusability
+  #$(PRO_SHORT_NAME)
+  #$(SUBSCRIPTION_ID)
+  #$(ENVIRONMENT)
+  azureServiceConnection: "azure-devops-agent-pool-web3-service-connection"
+
+# ==========================================
+# 1) PREPARE - Install Azure CLI + Terraform
+# ==========================================
+stages:
+- stage: Prepare
+  displayName: "Prepare Tools"
+  jobs:
+  - job: prepare
+    displayName: "Install Azure CLI + Terraform"
+    steps:
+    - checkout: self
+
+    - script: |
+        echo "Installing Azure CLI..."
+        curl -sL https://aka.ms/InstallAzureCLIDeb | sudo bash
+
+        echo "Installing Terraform..."
+        sudo apt-get update -y
+        sudo apt-get install -y gnupg software-properties-common
+        curl -fsSL https://apt.releases.hashicorp.com/gpg | sudo gpg --dearmor -o /usr/share/keyrings/hashicorp-archive-keyring.gpg
+        echo "deb [signed-by=/usr/share/keyrings/hashicorp-archive-keyring.gpg] https://apt.releases.hashicorp.com $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/hashicorp.list
+        sudo apt-get update -y
+        sudo apt-get install -y terraform
+
+        echo "Versions:"
+        az version
+        terraform version
+      displayName: "Install Tools"
+
+# ==========================================
+# 2) VALIDATE - fmt + validate
+# ==========================================
+- stage: Validate
+  displayName: "Validate Terraform"
+  dependsOn: Prepare
+  jobs:
+  - job: validate
+    steps:
+    - checkout: self
+
+    - task: AzureCLI@2
+      inputs:
+        azureSubscription: $(azureServiceConnection)
+        scriptType: bash
+        scriptLocation: inlineScript
+        inlineScript: |
+          set -e 
+          echo "Logging in with Managed Identity..."
+          az login --identity
+          az account set --subscription $(subscriptionId)
+
+          cd ctsapp2-azure-infra
+
+          terraform fmt -check -diff
+          terraform init -input=false -backend-config="use_azuread_auth=true"
+          terraform validate
+      displayName: "Terraform Validate"
+
+# ==========================================
+# 3) PLAN - generate plan + publish artifact
+# ==========================================
+- stage: Plan
+  displayName: "Terraform Plan"
+  dependsOn: Validate
+  jobs:
+  - job: plan
+    displayName: "Terraform Plan Job"
+    steps:
+    - checkout: self
+
+    - task: AzureCLI@2
+      inputs:
+        azureSubscription: $(azureServiceConnection)
+        scriptType: bash
+        scriptLocation: inlineScript
+        inlineScript: |
+          set -e 
+          echo "Logging in with Managed Identity..."
+          az login --identity
+          az account set --subscription $(subscriptionId)   
+
+          cd ctsapp2-azure-infra    
+
+          terraform init -input=false -backend-config="use_azuread_auth=true"
+          terraform plan -input=false -var-file="environments/ctsapp2.tfvars" -out="$(System.DefaultWorkingDirectory)/$(tfPlanFileName)"
+          echo "Plan file created: $(tfPlanFileName)"
+      displayName: "Terraform Plan"
+
+    - task: PublishBuildArtifacts@1
+      inputs:
+        pathToPublish: "$(System.DefaultWorkingDirectory)/$(tfPlanFileName)"
+        artifactName: "$(tfPlanArtifactName)"
+        publishLocation: "Container"
+      displayName: "Publish Plan Artifact"
+
+# ==========================================
+# 4) MANUAL APPROVAL STAGE
+# ==========================================
+- stage: ManualApproval
+  displayName: "Manual Approval Before Apply"
+  jobs:
+  - deployment: approval_gate
+    displayName: "Approval Gate"
+    environment: "$(environmentName)"   # Approval happens here
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          - script: echo "Approval received. Proceeding to Apply stage."
+            displayName: "Approval Acknowledged"
+
+# ==========================================
+# 5) APPLY STAGE
+# ==========================================
+- stage: Apply
+  displayName: "Terraform Apply"
+  dependsOn: ManualApproval
+  jobs:
+  - job: apply
+    displayName: "Terraform Apply Job"
+    steps:
+    - checkout: self
+
+    - task: DownloadPipelineArtifact@2
+      displayName: "Download Terraform Plan Artifact"
+      inputs:
+        artifactName: '$(tfPlanArtifactName)'
+        targetPath: '$(Pipeline.Workspace)'
+
+    - task: AzureCLI@2
+      inputs:
+        azureSubscription: $(azureServiceConnection)
+        scriptType: bash
+        scriptLocation: inlineScript
+        inlineScript: |
+          set -e 
+          echo "Logging in with Managed Identity..."
+          az login --identity
+          az account set --subscription $(subscriptionId)
+
+          cd ctsapp2-azure-infra
+
+          echo "Initializing Terraform..."
+          terraform init -input=false -backend-config="use_azuread_auth=true"
+
+          # Use the absolute path to the downloaded plan file
+          # DO NOT use -var-file here; the variables are already inside the plan file
+          PLAN_PATH="$(Pipeline.Workspace)/$(tfPlanFileName)"
+          
+          echo "Applying Terraform Plan from: $PLAN_PATH"
+          terraform apply -input=false "$PLAN_PATH"
+
+          echo "Terraform Apply Completed."
+      displayName: "Terraform Apply"

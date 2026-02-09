@@ -1,0 +1,7 @@
+steps:
+- script: |
+    source nix.source
+    source .envrc.vars
+    cd app/frontend
+    npm run generate && npm run generate:clients
+  displayName: "Run Frontend codegen"

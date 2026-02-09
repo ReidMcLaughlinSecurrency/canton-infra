@@ -1,0 +1,10 @@
+# values.yaml
+installCRDs: true
+serviceAccount:
+  create: true
+  name: external-secrets-sa
+  annotations:
+    azure.workload.identity/client-id: ${EXTERNAL_SECRETS_CLIENT_ID_OF_UAMI}
+    azure.workload.identity/tenant-id: ${AZURE_TENANT_ID}
+podLabels:
+  azure.workload.identity/use: "true"

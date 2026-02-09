@@ -1,0 +1,44 @@
+provider:
+  name: azure # public DNS Zone provider
+
+domainFilters:
+  - "${PUBLIC_DOMAIN}"
+
+policy: upsert-only
+
+txtRegistry: txt
+txtOwnerId: external-dns
+
+podLabels:
+  azure.workload.identity/use: "true"
+  
+serviceAccount:
+  create: true
+  name: public-external-dns
+  automountServiceAccountToken: true
+  labels:
+    azure.workload.identity/use: "true"
+  annotations:
+    azure.workload.identity/client-id: "${EXTERNALDNS_CLIENT_ID_OF_UAMI}"
+
+rbac:
+  create: true
+
+sources:
+  - ingress
+  - service
+
+
+logLevel: debug
+logFormat: json
+interval: 1m
+
+extraVolumes:
+  - name: azure-config-file
+    secret:
+      secretName: external-dns-azure
+
+extraVolumeMounts:
+  - name: azure-config-file
+    mountPath: /etc/kubernetes
+    readOnly: true

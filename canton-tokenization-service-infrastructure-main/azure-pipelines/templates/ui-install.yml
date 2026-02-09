@@ -1,0 +1,10 @@
+steps:
+- script: |
+    source nix.source
+    source .envrc.vars
+    cd app/helpers
+    npm install
+    cd -
+    cd app/frontend
+    npm install
+  displayName: "Install UI dependencies"

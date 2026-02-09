@@ -1,0 +1,483 @@
+# -- Chart version
+version: 0.0.2-snapshot.20260202.1.0.v2c6dc528
+
+network:
+  participant:
+    # -- Username to connect with
+    # @section -- Network
+    user: "service-account-validator-dtcc-devnet-2" # confirm with DAH
+
+    # -- Hostname
+    # @section -- Network
+    host: "10.11.10.8" ## CHANGE THIS VALUE TO FINAL ADDRESS
+    ports:
+      # -- Admin port, used for installing dars
+      # @section -- Network
+      admin: 5002
+      # -- Ledger port
+      # @section -- Network
+      ledger: 5001
+      # -- Json api port
+      # @section -- Network
+      jsonApi: 7575
+
+  validator:
+    # -- Hostname
+    # @section -- Network
+    host: "10.11.10.9" ## CHANGE THIS VALUE TO FINAL ADDRESS
+    ports:
+      # -- Http port, used for ui and api access
+      # @section -- Network
+      http: 5003
+
+  # -- Public endpoint for fetching the operator's party literal and explicitly disclosed contracts
+  # @section -- Network
+  operatorApiUrl: "https://canton.ctsapp2.azb.launchpad.devx.systems"
+
+  oidc:
+    # -- IDP's issuer URI
+    # @section -- Network
+    issuerUri: "https://keycloak.dev.dtcc.catalyst.intellecteu.io/auth/realms/dtcc-catalyst-devnet"
+
+    # -- Token audience
+    # @section -- Network
+    audience: https://wallet-validator-dtcc-devnet-2.catalyst.dev.dtcc.catalyst.intellecteu.io/api
+
+    # -- Client ID for M2M access tokens
+    # @section -- Network
+    clientId: "validator-dtcc-devnet-2"
+    clientSecret:
+      # -- K8s secret **name** containing the client secret
+      # @section -- Network
+      name: "client-secret"
+      # -- K8s secret **key** containing the client secret
+      # @section -- Network
+      key: "secret"
+
+    # -- Token scope
+    # @section -- Network
+    scope: validator-dtcc-devnet-2_audience
+
+# -- Base image repository
+imageRepository: ghcr.io/digital-assets-platform/canton-tokenization-service-application/docker
+imageRepositorySecret: "ghcr-secret"
+
+frontend:
+  # -- Enable the frontend
+  # @section -- Frontend
+  enabled: true
+
+  # -- The hostname for the frontend
+  # @section -- Frontend
+  hostname: "canton.ctsapp2.azb.launchpad.devx.systems"
+
+  # -- The gateway for the frontend
+  # @section -- Frontend
+  gateway: ""
+
+  oidc:
+    # -- IDP issuer uri for callback.  Optional
+    # -- If not set the value from `network.oidc.issuerUri` will be used for deployment
+    # @section -- Frontend
+    issuerUri: ""
+
+    # -- Token audience
+    # @section -- Frontend
+    audience: https://canton.network.global
+
+    # -- IDP client ID for callback
+    # @section -- Frontend
+    clientId: "utility-dtcc-2"
+
+  # -- Branding settings. Optional
+  # @section -- Frontend
+  branding:
+    # -- UI's app name
+    # @section -- Frontend
+    appName: ""
+    # -- UI's theme
+    # @section -- Frontend
+    theme: ""
+
+operator:
+  scribe:
+    # -- Enable scribe auto pruning
+    # @section -- Operator
+    autoPruneEnabled: false
+
+  # -- Operator user
+  # @section -- Operator
+  user: "60886ff2-dea9-4e83-9984-4feb79fe587a"
+
+  # -- Service account to run the operator workloads as
+  # @section -- Operator
+  serviceAccountName: default
+
+  postgres:
+    googleCloudSql:
+      # -- Instance ID if using google cloudsql, setting this will enable the [cloudsql sidecar](https://cloud.google.com/sql/docs/postgres/sql-proxy)
+      # @section -- Operator
+      instanceID: ""
+      # -- Google cloudsql proxy sidecare image
+      # @section -- Operator
+      proxyImage: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.17.1
+
+    # -- Database name
+    # @section -- Operator
+    database: "tokenization"
+
+    # -- Database hostname
+    # @section -- Operator
+    host: "canton-ctsapp2-dev-pg.postgres.database.azure.com"
+
+    # -- Database port
+    # @section -- Operator
+    port: 5432
+
+    # -- Database username
+    # @section -- Operator
+    user: "dbmasteruser"
+
+    passwordSecretRef:
+      # -- K8s secret **name** containing the postgres user password
+      # @section -- Operator
+      name: "launchpadmasterdb-secret"
+      # -- K8s secret **key** containing the postgres user password
+      # @section -- Operator
+      key: "db_user_password"
+
+  # PQS database connection (read-only access to PQS data for operator backend)
+  pqsDatabase:
+    # -- Database host
+    # @section -- Operator
+    host: "canton-ctsapp2-dev-pg.postgres.database.azure.com"
+    # -- Database port
+    # @section -- Operator
+    port: 5432
+    # -- Database name
+    # @section -- Operator
+    database: "tokenization"
+    # -- Database schema
+    # @section -- Operator
+    schema: "pqs"
+    # -- Database user
+    # @section -- Operator
+    user: "dbmasteruser"
+    passwordSecretRef:
+      # -- K8s secret **name** containing the PQS database password
+      # @section -- Operator
+      name: "launchpadmasterdb-secret"
+      # -- K8s secret **key** containing the PQS database password
+      # @section -- Operator
+      key: "db_user_password"
+
+  # @schema itemEnum:[operatorBackend,registry,toolbox]
+  # -- Operator feature list, allowed features are: `operatorBackend`, `registry`, and `toolbox`
+  # @section -- Operator
+  features:
+    - operatorBackend
+    - registry
+
+  # -- Enable users to self-onboard without any operator interaction.
+  # @section -- Operator
+  enableSelfOnboarding: false
+
+  # -- App reward beneficiary party id of the operator.
+  # @section -- Operator
+  appRewardBeneficiary: ""
+
+  # -- The operator’s weight. It defines how the app reward is split between the operator and the provider.
+  # @section -- Operator
+  appRewardWeight: 0.5
+
+registry:
+  logLevel: INFO
+
+observability:
+  # -- Add datadog annotations to all workload for [auto discovery](https://docs.datadoghq.com/containers/kubernetes/integrations/?tab=annotations)
+  # @section -- Observability
+  datadogEnabled: false
+
+traefik:
+  virtualService:
+    # -- Enable istio virtual service for traefik
+    # @section -- Traefik
+    enabled: false
+
+walletGateway:
+  # -- Enable Wallet Gateway
+  # @section -- Wallet Gateway
+  enabled: true
+  # -- Wallet Gateway hostname
+  # @section -- Wallet Gateway
+  hostname: "wallet.ctsapp2.azb.launchpad.devx.systems"
+  # -- Full wallet-gateway config.json content (multi-line JSON string)
+  # @section -- Wallet Gateway
+  config:
+    kernel:
+      id: remote-da
+      publicUrl: https://wallet.ctsapp2.azb.launchpad.devx.systems
+      clientType: remote
+    server:
+      port: 8080
+      dappPath: /api/v0/dapp
+      userPath: /api/v0/user
+      allowedOrigins: '*'
+      requestSizeLimit: '5mb'
+      requestRateLimit: 100
+    store:
+      connection:
+        type: sqlite
+        database: store.sqlite
+      idps:
+        - id: idp-dtcc
+          type: oauth
+          issuer: https://keycloak.dev.dtcc.catalyst.intellecteu.io/auth/realms/dtcc-catalyst-devnet
+          configUrl: https://keycloak.dev.dtcc.catalyst.intellecteu.io/auth/realms/dtcc-catalyst-devnet/.well-known/openid-configuration
+      networks:
+        - name: Keycloak OAuth IDP (DevNet)
+          id: canton:local-utilities-operator
+          synchronizerId: ""
+          description: Keycloak OAuth IDP for DevX
+          ledgerApi:
+            baseUrl: https://participant-validator-dtcc-devnet-2.catalyst.dev.dtcc.catalyst.intellecteu.io
+          identityProviderId: idp-dtcc
+          auth:
+            method: authorization_code
+            audience: https://canton.network.global
+            scope: daml_ledger_api validator-dtcc-devnet-2_audience
+            clientId: wg-dtcc-2
+          adminAuth:
+            method: client_credentials
+            audience: https://wallet-validator-dtcc-devnet-2.catalyst.dev.dtcc.catalyst.intellecteu.io/api
+            scope: daml_ledger_api validator-dtcc-devnet-2_audience
+            clientId: validator-dtcc-devnet-2
+            clientSecret: replaced-in-initContainer
+    signingStore:
+      connection:
+        type: sqlite
+        database: signingStore.sqlite
+  secretsRef:
+    # -- K8s secret **name** containing the client secret for adminAuth
+    # @section -- Wallet Gateway
+    name: "client-secret"
+    # -- K8s secret **key** containing the client secret for adminAuth
+    # @section -- Wallet Gateway
+    key: "secret"
+
+schemaManager:
+  # -- Enable Schema Manager
+  # @section -- Schema Manager
+  enabled: true
+
+  scribe:
+    # -- Enable scribe
+    # @section -- Schema Manager
+    enabled: true
+
+  # PQS database connection (scribe writes ledger data here)
+  pqsDatabase:
+    # -- Database host
+    # @section -- Schema Manager
+    host: "canton-ctsapp2-dev-pg.postgres.database.azure.com"
+    # -- Database port
+    # @section -- Schema Manager
+    port: 5432
+    # -- Database name
+    # @section -- Schema Manager
+    database: "tokenization"
+    # -- Database schema
+    # @section -- Schema Manager
+    schema: pqs
+    # -- Database user
+    # @section -- Schema Manager
+    user: "dbmasteruser"
+
+    passwordSecretRef:
+      # -- K8s secret **name** containing the PQS database password
+      # @section -- Schema Manager
+      name: "launchpadmasterdb-secret"
+      # -- K8s secret **key** containing the PQS database password
+      # @section -- Schema Manager
+      key: "db_user_password"
+    # -- Enable temporary init container to fix scribe schema search path
+    # @section -- Schema Manager
+    temporaryScribeSchemaFixInitContainerEnabled: false
+
+backendStreaming:
+  listener:
+    # -- Enable the listener service
+    # @section -- Backend Streaming
+    enabled: false
+
+    # -- Remote endpoint URL for callbacks
+    # @section -- Backend Streaming
+    remoteEndpoint: ""
+
+    # PQS database connection (read-only access to PQS data)
+    pqsDatabase:
+      # -- JDBC URL for PQS database
+      # @section -- Backend Streaming
+      url: "jdbc:postgresql://canton-ctsapp2-dev-pg.postgres.database.azure.com:5432/tokenization?ssl=true&sslmode=require&currentSchema=pqs"
+
+      # -- Database user
+      # @section -- Backend Streaming
+      user: "dbmasteruser"
+      passwordSecretRef:
+        # -- K8s secret **name** containing the PQS database password
+        # @section -- Backend Streaming
+        name: "launchpadmasterdb-secret"
+        # -- K8s secret **key** containing the PQS database password
+        # @section -- Backend Streaming
+        key: "db_user_password"
+
+    # Listener database (Akka persistence state store)
+    database:
+      # -- Database host
+      # @section -- Backend Streaming
+      host: "canton-ctsapp2-dev-pg.postgres.database.azure.com"
+      # -- Database port
+      # @section -- Backend Streaming
+      port: 5432
+      # -- Database name
+      # @section -- Backend Streaming
+      name: listener
+      # -- Database user
+      # @section -- Backend Streaming
+      user: "dbmasteruser"
+      passwordSecretRef:
+        # -- K8s secret **name** containing the listener database password
+        # @section -- Backend Streaming
+        name: "launchpadmasterdb-secret"
+        # -- K8s secret **key** containing the listener database password
+        # @section -- Backend Streaming
+        key: "db_user_password"
+
+    resources:
+      limits:
+        # -- CPU limit
+        # @section -- Backend Streaming
+        cpu: "2"
+        # -- Memory limit
+        # @section -- Backend Streaming
+        memory: 2Gi
+      requests:
+        # -- CPU request
+        # @section -- Backend Streaming
+        cpu: "500m"
+        # -- Memory request
+        # @section -- Backend Streaming
+        memory: 512Mi
+
+    # -- Service account name
+    # @section -- Backend Streaming
+    serviceAccountName: default
+
+    apiBasicAuthSecretRef:
+      # -- K8s secret **name** containing the listener http auth secret
+      # @section -- Backend Streaming
+      name: "backend-streaming-basic-auth"
+      # -- K8s secret **key** containing the listener http auth secret
+      # @section -- Backend Streaming
+      key: "password"
+
+  nhe:
+    # -- Enable the NHE service
+    # @section -- Backend Streaming
+    enabled: false
+
+    # PQS database connection
+    pqsDatabase:
+      # -- JDBC URL for PQS database
+      # @section -- Backend Streaming
+      url: "jdbc:postgresql://canton-ctsapp2-dev-pg.postgres.database.azure.com:5432/tokenization?ssl=true&sslmode=require&currentSchema=pqs"
+      # -- Database user
+      # @section -- Backend Streaming
+      user: "dbmasteruser"
+      passwordSecretRef:
+        # -- K8s secret **name** containing the PQS database password
+        # @section -- Backend Streaming
+        name: "launchpadmasterdb-secret"
+        # -- K8s secret **key** containing the PQS database password
+        # @section -- Backend Streaming
+        key: "db_user_password"
+
+    # NHE database (Akka persistence state store)
+    database:
+      # -- Database host
+      # @section -- Backend Streaming
+      host: "canton-ctsapp2-dev-pg.postgres.database.azure.com"
+      # -- Database port
+      # @section -- Backend Streaming
+      port: 5432
+      # -- Database name
+      # @section -- Backend Streaming
+      name: nhe
+      # -- Database user
+      # @section -- Backend Streaming
+      user: "dbmasteruser"
+      passwordSecretRef:
+        # -- K8s secret **name** containing the NHE database password
+        # @section -- Backend Streaming
+        name: "launchpadmasterdb-secret"
+        # -- K8s secret **key** containing the NHE database password
+        # @section -- Backend Streaming
+        key: "db_user_password"
+
+    resources:
+      limits:
+        # -- CPU limit
+        # @section -- Backend Streaming
+        cpu: "2"
+        # -- Memory limit
+        # @section -- Backend Streaming
+        memory: 2Gi
+      requests:
+        # -- CPU request
+        # @section -- Backend Streaming
+        cpu: "500m"
+        # -- Memory request
+        # @section -- Backend Streaming
+        memory: 512Mi
+
+    # -- Service account name
+    # @section -- Backend Streaming
+    serviceAccountName: default
+
+    apiBasicAuthSecretRef:
+      # -- K8s secret **name** containing the nhe http auth secret
+      # @section -- Backend Streaming
+      name: "backend-streaming-basic-auth"
+      # -- K8s secret **key** containing the listener http auth secret
+      # @section -- Backend Streaming
+      key: "password"
+
+  # Shared Kafka configuration for streaming services
+  kafka:
+    # -- Kafka bootstrap servers URL
+    # @section -- Backend Streaming
+    url: "CHANGE:9092"
+    # -- Kafka topic
+    # @section -- Backend Streaming
+    topic: "dda-qa-ledger-events-listener-topic"
+    # -- Security protocol (PLAINTEXT, SASL_PLAINTEXT, SASL_SSL)
+    # @section -- Backend Streaming
+    securityProtocol: "SASL_SSL"
+    # -- SASL mechanism (PLAIN, SCRAM-SHA-256, SCRAM-SHA-512)
+    # @section -- Backend Streaming
+    saslMechanism: "PLAIN"
+    # -- SASL username (service account email for GCP)
+    # @section -- Backend Streaming
+    saslUsername: "dda-qa-l-canton-sa-usea4@dda-qa-core-hst-prj-28437.iam.gserviceaccount.com"
+    saslPasswordSecretRef:
+      # -- K8s secret **name** containing the SASL password
+      # @section -- Backend Streaming
+      name: "kafka-credentials"
+      # -- K8s secret **key** containing the SASL password
+      # @section -- Backend Streaming
+      key: "password"
+    # -- Kafka metadata max age (in miliseconds)
+    # @section -- Backend Streaming
+    metadataMaxAge: "5000"
+
+global: {} # @schema additionalProperties: true

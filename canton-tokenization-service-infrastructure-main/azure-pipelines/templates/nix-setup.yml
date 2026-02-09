@@ -1,0 +1,9 @@
+steps:
+- script: |
+    curl -L https://nixos.org/nix/install | sh -s -- --no-daemon
+  displayName: "Install Nix"
+
+- script: |
+    . ~/.nix-profile/etc/profile.d/nix.sh
+    nix --extra-experimental-features "nix-command flakes" print-dev-env .#ci > nix.source
+  displayName: "Nix Setup (generate nix.source)"

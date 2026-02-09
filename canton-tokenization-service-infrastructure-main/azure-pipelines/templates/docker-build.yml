@@ -1,0 +1,10 @@
+parameters:
+  component: ""
+  tag: "snapshot"
+
+steps:
+- script: |
+    source nix.source
+    source .envrc.vars
+    cluster/common/bin/docker-build-ci "${{ parameters.component }}" "${{ parameters.tag }}"
+  displayName: "Build and Push docker images"

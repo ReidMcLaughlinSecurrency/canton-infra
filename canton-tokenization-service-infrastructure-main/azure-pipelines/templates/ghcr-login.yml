@@ -1,0 +1,5 @@
+steps:
+- script: |
+    echo "$(GHCR_TOKEN)" | docker login ghcr.io \
+      -u "$(GHCR_USERNAME)" --password-stdin
+  displayName: "Log in to GHCR"

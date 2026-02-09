@@ -1,0 +1,138 @@
+name: canton-tokenization-service-application
+trigger:
+  batch: true
+  branches:
+    include:
+      - main
+  paths:
+    include:
+      - canton-tokenization-services/**
+pr: none
+
+pool:
+  # Your VMSS-based agent pool
+  name: web3-platform-agent-pool-3
+
+variables:
+  AZURE_RESOURCE_GROUP: 'canton-ctsapp-dev-rg'
+  AKS_CLUSTER_NAME: 'canton-ctsapp-stack-dev-aks'
+
+  # Target subscription ID (where AKS + addons live)
+  AZURE_SUBSCRIPTION_ID: 'da147c23-4da4-4a85-8189-1828d8e86d62'
+  AZURE_TENANT_ID: '5bc4bbe8-c5c8-4678-a172-2b74fe21062d'
+
+stages:
+- stage: DeployCTS
+  displayName: "Deploy Canton Tokenization Services (CTS) on AKS"
+  jobs:
+  - job: Deploy
+    displayName: "Deploy CTS"
+    steps:
+    - checkout: self
+
+    - task: Bash@3
+      displayName: "Install Azure CLI"
+      inputs:
+        targetType: inline
+        script: |
+          set -euo pipefail
+          curl -sL https://aka.ms/InstallAzureCLIDeb | sudo bash
+
+    - task: Bash@3
+      displayName: "Install Kubernetes tooling"
+      inputs:
+        targetType: inline
+        script: |
+          set -euo pipefail
+
+          # echo "Installing Azure CLI Kubernetes tooling..."
+          K8S_VERSION="v1.32.9"
+          KUBELOGIN_VERSION="v0.2.14"
+
+          sudo apt-get update && sudo apt-get install -y unzip
+
+          echo "Downloading kubectl..."
+          curl -LO "https://dl.k8s.io/release/${K8S_VERSION}/bin/linux/amd64/kubectl"
+          chmod +x ./kubectl
+          sudo mv ./kubectl /usr/local/bin/kubectl
+
+          echo "Downloading kubelogin..."
+          curl -LO "https://github.com/Azure/kubelogin/releases/download/${KUBELOGIN_VERSION}/kubelogin-linux-amd64.zip"
+          unzip -j kubelogin-linux-amd64.zip bin/linux_amd64/kubelogin
+          chmod +x ./kubelogin
+          sudo mv ./kubelogin /usr/local/bin/kubelogin
+
+          # Clean up the zip file
+          rm kubelogin-linux-amd64.zip
+
+          echo "Installing Helm..."
+          curl https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | sudo bash
+
+          echo "Verifying installations..."
+          kubectl version --client
+          kubelogin --version
+          helm version
+
+    # Set AKS context using ARM service connection
+    - task: AzureCLI@2
+      displayName: "Set AKS context"
+      inputs:
+        azureSubscription: "canton-aks-access" # service-connection that has AKS access
+        scriptType: bash
+        scriptLocation: inlineScript
+        inlineScript: |
+          set -euo pipefail
+          echo "Fetching AKS credentials..."
+          az aks get-credentials \
+            --resource-group $(AZURE_RESOURCE_GROUP) \
+            --name $(AKS_CLUSTER_NAME) \
+            --overwrite-existing
+
+          echo "Validating cluster connectivity..."
+          kubectl get nodes
+
+    # Tokenization namespace
+    - task: AzureCLI@2
+      displayName: "Initialize tokenization namespace"
+      inputs:
+        azureSubscription: "canton-aks-access" # service-connection that has AKS access
+        scriptType: bash
+        scriptLocation: inlineScript
+        inlineScript: |
+          set -euo pipefail
+
+          kubectl apply -f canton-tokenization-services/manifests/app_namespace.yaml
+
+    # CTS deployment
+    - task: AzureCLI@2
+      displayName: "Fetch and Deploy CTS app"
+      env:
+        GHCR_USER: $(GHCR_USER)
+        GHCR_PAT: $(GHCR_PAT)
+      inputs:
+        azureSubscription: "canton-aks-access" # service-connection that has AKS access
+        scriptType: bash
+        scriptLocation: inlineScript
+        inlineScript: |
+          set -euo pipefail
+
+          # use the ConfigMap helm driver, so that things like `helm ls` work without PAM escalation;
+          # by default, helm stores state in secrets, and those aren't accessible in TestNet/MainNet
+          # without escalation
+          # copied from .envrc.vars in app repo
+          export HELM_DRIVER=configmap
+
+          # Read chart version from values.yaml
+          CHART_VERSION=$(grep '^version:' canton-tokenization-services/values.yaml | awk '{print $2}' | tr -d '"')
+          echo "Chart version: $CHART_VERSION"
+
+          # Login to GHCR
+          helm registry login ghcr.io -u "$GHCR_USER" -p "$GHCR_PAT"
+
+          # Deploy chart directly from OCI registry
+          helm upgrade --install tokenization \
+            oci://ghcr.io/digital-assets-platform/canton-tokenization-service-application/charts/tokenization \
+            --version "$CHART_VERSION" \
+            --namespace tokenization \
+            --create-namespace \
+            --values canton-tokenization-services/values.yaml
